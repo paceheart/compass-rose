@@ -1,0 +1,491 @@
+﻿using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using CreativeSpore.SuperTilemapEditor;
+
+public class ZillionController : MonoBehaviour {
+
+    // ID = tile type ID from tilemap
+    // gridx, gridy = tile grid position of tile instance
+    
+    // General Constants
+    public readonly Vector2Int[] cardinals = {Vector2Int.left, Vector2Int.up, Vector2Int.right, Vector2Int.down};
+    public readonly int tilemapRowLength = 10;
+    public readonly float tileSizeInUnits = 1.0f;
+    public readonly int lastRelevantID = 139;
+    public readonly int[] grayscaleAnimationIDs = {7, 8, 9, 17, 18, 19};
+    public readonly int[] redscaleAnimationIDs = {7, 23, 24, 25, 26};
+    public readonly int maxSeekTileDistance = 8; // this is just barely enough to avoid hitting keys in the other room
+
+    // General Initialized Constants
+    private Vector2Int theInvalidVector2Int;
+    private TilemapGroup tilemapGroup;
+    private STETilemap tilemap;
+    private STETilemap floorTilemap;
+    private STETilemap wallsTilemap;
+    private AudioSource audioSource;
+    private MainController main;
+
+    // General Variables
+    [SerializeField]
+    public GridData saveData;
+    public Vector2Int currentlyAnimatingDoor;
+    public float doorCloseTime = -1;
+    public float doorOpenTime = -1;
+    
+    // Zillion Constants
+    public readonly int firstZillionKeyID = 30;
+    public readonly int lastZillionKeyID = 39;
+    public readonly int[] zillionCloseButtons = {28, 29};
+    public readonly int[] zillionDoorAnimationIDs = {5, 40, 42, 44, 46, 48, 3}; // from closed to open, top-left of each
+
+    public float howLongDoesZillionDoorTakeToClose = 0.1f;
+    public float howLongDoesZillionDoorTakeToOpen = 0.2f;
+    public float howLongDoesZillionDoorFlashTakeToFade = 0.3f;
+
+    public CaptionedAudioClip doorOpen;
+    public CaptionedAudioClip doorClose;
+    public CaptionedAudioClip[] keyPushes;
+
+    // Zillion Variables
+    public Vector2Int currentlyFlashingButton;
+    public float buttonFlashTime;
+
+    // Dog Leg Constants
+    public readonly int[] firstDogLegKeyID = 110;
+    public readonly int[] lastDogLegKeyID = 119;
+    public readonly int[] dogLegDoorAnimationIDs = {130, 131, 132, 133, 134, 135, 136, 137, 138, 139}; // from closed to open
+    public readonly int[,] dogLegCombinations = new int[,] { { 4,5,2,4 },
+                                                             { 1,1,5,5 },
+                                                             { 3,7,1,9 },
+                                                             { 2,4,6,5 },
+                                                             { 5,7,4,6 } };
+    public CaptionedAudioClip slimeDoorOpen;
+    public CaptionedAudioClip slimeDoorClose;
+    public CaptionedAudioClip slimeKeyPush;
+
+    // Dog Leg Variables
+
+    // Use this for initialization that doesn't depend on other objects
+    void Awake () {
+        theInvalidVector2Int = new Vector2Int(-1, -1);
+        tilemapGroup = GetComponent<TilemapGroup>();
+        floorTilemap = GameObject.Find("Floor").GetComponent<STETilemap>();
+        wallsTilemap = GameObject.Find("Walls").GetComponent<STETilemap>();
+        audioSource = GetComponent<AudioSource>();
+        currentlyAnimatingDoor = theInvalidVector2Int;
+        currentlyFlashingButton = theInvalidVector2Int;
+    }
+    
+    // Use this for initialization that depends on other objects
+    void Start () {
+        main = GameObject.Find("Main").GetComponent<MainController>();
+    }
+    
+    void Update () {
+        ZillionDoorUpdate();
+        ZillionButtonUpdate();
+        SlimeDoorUpdate();
+    }
+
+    private int KeyCombination(int id) {
+        int combo = id - firstZillionKeyID;
+        if( combo >= 0 && combo <= 9) {
+            return combo;
+        } else {
+            combo = id - firstDogLegKeyID;
+            if( combo >= 0 && combo <= 9) {
+                return combo;
+            } else {
+                Debug.LogErrorFormat("Could not get key combination for tile {0} at ({1} {2})", id, gridx, gridy);
+            }
+        }
+    }
+
+    private bool IsDoor(int id) {
+        return IsZillionDoor(id) || IsDogLegDoor(id);
+    }
+
+    private bool GetDoorState(int gridx, int gridy) {
+        return saveData.GetBoolState(gridx, gridy);
+    }
+
+    int GetID(Vector2Int gridLoc) {
+        return GetID(gridLoc.x, gridLoc.y);
+    }
+    int GetID(int gridx, int gridy) {
+        /// -1 = not found
+        Tile tile = wallsTilemap.GetTile(gridx, gridy);
+        for(int i = 0; i <= lastRelevantID; i++) {
+            if(wallsTilemap.Tileset.GetTile(i) == tile) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public CaptionedAudioClip Push(Vector2 roseArmPosition, Vector2Int facing) {
+        Debug.DrawRay(roseArmPosition, Vector3.left, Color.yellow, 2, false);
+        Vector2Int roseLoc = wallsTilemap.GetGridPositionFromWorldPosition(roseArmPosition);
+        Vector2 pushPosition = roseArmPosition + (Vector2)facing * tileSizeInUnits * 0.5f; // Rose pushes a distance of half a tile
+        Debug.DrawRay(pushPosition, Vector3.up, Color.blue, 2, false);
+        // If Rose is inside a (presumably open) door, don't allow pushing. This avoids a door crushing Rose OOB.
+        if(IsDoor(GetID(roseLoc))) {
+            return null;
+        }
+        Vector2Int gridLoc = wallsTilemap.GetGridPositionFromWorldPosition(pushPosition);
+        return PushGrid(gridLoc);
+    }
+    public CaptionedAudioClip PushGrid(Vector2Int gridSlot) {
+        return PushGrid(gridSlot.x, gridSlot.y);
+    }
+    public CaptionedAudioClip PushGrid(int gridx, int gridy) {
+        int id = GetID(gridx, gridy);
+        if(IsZillionKey(id)) {
+            Vector2Int doorPos = FindMyDoor(gridx, gridy);
+            return PushKey(gridx, gridy, doorPos.x, doorPos.y);
+        } else if(IsZillionCloseButton(id)) {
+            Vector2Int doorPos = FindMyDoor(gridx, gridy);
+            return PushCloseButton(gridx, gridy, doorPos.x, doorPos.y);
+        } else {
+            return null;
+        }
+    }
+
+    private CaptionedAudioClip PushCloseButton(int buttonx, int buttony, int doorx, int doory) {
+        bool isOpen = GetDoorState(doorx, doory);
+        AnimateButtonFlash(buttonx, buttony);
+        if(isOpen) {
+            SetState(doorx, doory, 0); // 0 (false) = closed
+            AnimateDoorClose(doorx, doory);
+        }
+        ResetKeys(buttonx, buttony);
+        AnimateDoorStayClosed(doorx, doory);
+        return doorClose;
+    }
+
+    private CaptionedAudioClip PushKey(int keyx, int keyy, int doorx, int doory) {
+        int inputCount = IncState(keyx, keyy, 9);
+        AnimateButtonFlash(keyx, keyy);
+        if(KeyAndNeighborsAllCorrect(keyx, keyy)) {
+            saveData.SetState(doorx, doory, 1); // 1 (true) = open
+            AnimateDoorOpen(doorx, doory);
+            main.PlayOneShot(keyPushes[inputCount], audioSource);
+            return doorOpen;
+        } else { // wrong combination
+            bool wasOpen = GetDoorState(doorx, doory);
+            if(wasOpen) {
+                saveData.SetState(doorx, doory, 0); // 0 (false) = closed
+                AnimateDoorClose(doorx, doory);
+                main.PlayOneShot(keyPushes[inputCount], audioSource);
+                return doorClose;
+            } else { // was already closed
+                return keyPushes[inputCount];
+            }
+        }
+    }
+
+    private bool KeyAndNeighborsAllCorrect(int keyx, int keyy) {
+        for(int x = keyx - 1; x <= keyx + 1; x++) {
+            for(int y = keyy - 1; y <= keyy + 1; y++) {
+                for(int i = 1; i <= maxSeekTileDistance; i++) {
+                    foreach(Vector2Int cardinal in cardinals) {
+                        Vector2Int seekPos = cardinal * i;
+                        seekPos.x += x;
+                        seekPos.y += y;
+                        int keyID = GetID(seekPos);
+                        if(IsZillionKey(keyID)) {
+                            int inputCount = saveData.GetState(seekPos);
+                            if(inputCount != KeyCombination(keyID)) {
+                                Debug.LogFormat("unlock at ({0},{1}) failed because key at {2} was {3} instead of {4}",
+                                                keyx, keyy, seekPos, inputCount, KeyCombination(keyID));
+                                return false;
+                            } else {
+                                Debug.LogFormat("unlock at ({0},{1}) succeeding: key at {2} passed, {3} == {4}",
+                                                keyx, keyy, seekPos, inputCount, KeyCombination(keyID));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+   
+    private Vector2Int FindMyDoor(int gridx, int gridy) {
+        /// (-1, -1) = not found
+        Vector2Int seekPos;
+        for(int x = gridx - 1; x <= gridx + 1; x++) {
+            for(int y = gridy - 1; y <= gridy + 1; y++) {
+                for(int i = 1; i <= maxSeekTileDistance; i++) {
+                    foreach(Vector2Int cardinal in cardinals) {
+                        seekPos = cardinal * i;
+                        seekPos.x += x;
+                        seekPos.y += y;
+                        if(IsZillionDoorTopLeft(GetID(seekPos.x, seekPos.y))) {
+                            //Debug.LogFormat("The door for ({0},{1}) is at {2}", gridx, gridy, seekPos);
+                            return seekPos;
+                        }
+                    }
+                }
+            }
+        }
+        Debug.LogErrorFormat("Could not find door for tile at ({0} {1})", gridx, gridy);
+        return new Vector2Int(-1, -1);
+    }
+
+    private void ResetKeys(int buttonx, int buttony) {
+        Vector2Int seekPos;
+        for(int x = buttonx - 1; x <= buttonx + 1; x++) {
+            for(int y = buttony - 1; y <= buttony + 1; y++) {
+                for(int i = 1; i <= maxSeekTileDistance; i++) {
+                    foreach(Vector2Int cardinal in cardinals) {
+                        seekPos = cardinal * i;
+                        seekPos.x += x;
+                        seekPos.y += y;
+                        if(IsZillionKey(GetID(seekPos.x, seekPos.y))) {
+                            Debug.LogFormat("close button at ({0},{1}) is resetting {2}", buttonx, buttony, seekPos);
+                            saveData.SetState(seekPos, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    //////////
+    // ZILLION
+    //////////
+    
+    private bool IsZillionKey(int id) {
+        return id >= firstZillionKeyID && id <= lastZillionKeyID;
+    }
+
+    private bool IsZillionCloseButton(int id) {
+        return zillionCloseButtons.Contains(id);
+    }
+    
+    private bool IsZillionDoorTopLeft(int id) {
+        return zillionDoorAnimationIDs.Contains(id);
+    }
+
+    private bool IsZillionDoor(int id) {
+        foreach(int animatingDoorID in zillionDoorAnimationIDs) {
+            if(id == animatingDoorID
+               || id == animatingDoorID + 1
+               || id == animatingDoorID + tilemapRowLength
+               || id == animatingDoorID + tilemapRowLength + 1)
+                return true;
+        }
+        return false;
+    }
+
+    void ZillionButtonUpdate() {
+        if(currentlyFlashingButton != theInvalidVector2Int) {
+            if(buttonFlashTime >= 0) {
+                int[] animationIDs;
+                int id = GetID(currentlyFlashingButton);
+                if(IsZillionCloseButton(id)) {
+                    animationIDs = redscaleAnimationIDs;
+                } else {
+                    animationIDs = grayscaleAnimationIDs;
+                }
+                float darknessFraction = buttonFlashTime / howLongDoesZillionDoorFlashTakeToFade;
+//                float lightnessFraction = 1 - darknessFraction;
+//                SetTileAlpha(currentlyFlashingButton.x, currentlyFlashingButton.y, lightnessFraction);
+                int frameCount = animationIDs.Length;
+                int frame = Mathf.Clamp(Mathf.FloorToInt((darknessFraction * frameCount)), 0, animationIDs.Length-1);
+
+                SetButtonBackgroundTile(currentlyFlashingButton.x, currentlyFlashingButton.y, animationIDs[frame]);
+                
+                if(buttonFlashTime >= howLongDoesZillionDoorFlashTakeToFade) {
+                    currentlyFlashingButton = theInvalidVector2Int;
+                    buttonFlashTime = -1;
+                }
+            }
+        }
+        if(buttonFlashTime >= 0) {
+            buttonFlashTime += Time.deltaTime;
+        }
+    }
+
+    void AbortCurrentlyFlashingButton() {
+        currentlyFlashingButton = theInvalidVector2Int;
+        buttonFlashTime = -1;
+    }
+    
+    void AnimateButtonFlash(int buttonx, int buttony) {
+        AbortCurrentlyFlashingButton();
+        currentlyFlashingButton = new Vector2Int(buttonx, buttony);
+        buttonFlashTime = 0;
+    }
+
+    void SetButtonBackgroundTile(int buttonx, int buttony, int tileid) {
+        floorTilemap.SetTile(buttonx, buttony, tileid);
+        floorTilemap.UpdateMesh();
+    }
+    
+    void ZillionDoorUpdate() {
+        if(currentlyAnimatingDoor != theInvalidVector2Int) {
+            if(doorOpenTime >= 0) {
+                float opennessFraction = doorOpenTime / howLongDoesZillionDoorTakeToOpen;
+                int frameCount = zillionDoorAnimationIDs.Length;
+                // if frameCount = 4, 0-0.25 -> 0, 0.25-0.5 -> 1, 0.5-0.75 -> 2, 0.75-1 -> 3
+                int frame = Mathf.Clamp(Mathf.FloorToInt((opennessFraction * frameCount)), 0, zillionDoorAnimationIDs.Length-1);
+
+                SetDoorTiles(currentlyAnimatingDoor.x, currentlyAnimatingDoor.y, zillionDoorAnimationIDs[frame]);
+
+                if(doorOpenTime >= howLongDoesZillionDoorTakeToOpen) {
+                    currentlyAnimatingDoor = theInvalidVector2Int;
+                    doorOpenTime = -1;
+                }
+            } else if(doorCloseTime >= 0) {
+                float closednessFraction = doorCloseTime / howLongDoesZillionDoorTakeToClose;
+                int frameCount = zillionDoorAnimationIDs.Length;
+                int frame = zillionDoorAnimationIDs.Length - 1 - Mathf.Clamp(Mathf.FloorToInt((closednessFraction * frameCount)), 0, zillionDoorAnimationIDs.Length-1);
+
+                SetDoorTiles(currentlyAnimatingDoor.x, currentlyAnimatingDoor.y, zillionDoorAnimationIDs[frame]);
+
+                if(doorCloseTime >= howLongDoesZillionDoorTakeToClose) {
+                    currentlyAnimatingDoor = theInvalidVector2Int;
+                    doorCloseTime = -1;
+                }
+                
+            }
+        }
+        if(doorOpenTime >= 0) {
+            doorOpenTime += Time.deltaTime;
+        }
+        if(doorCloseTime >= 0) {
+            doorCloseTime += Time.deltaTime;
+        }
+    }
+
+    void AbortCurrentlyAnimatingDoor() {
+        currentlyAnimatingDoor = theInvalidVector2Int;
+        doorOpenTime = -1;
+        doorCloseTime = -1;
+    }
+    
+    void AnimateDoorOpen(int doorx, int doory) {
+        AbortCurrentlyAnimatingDoor();
+        currentlyAnimatingDoor = new Vector2Int(doorx, doory);
+        doorOpenTime = 0;
+    }
+    
+    void AnimateDoorClose(int doorx, int doory) {
+        AbortCurrentlyAnimatingDoor();
+        currentlyAnimatingDoor = new Vector2Int(doorx, doory);
+        doorCloseTime = 0;
+    }
+
+    void AnimateDoorStayClosed(int doorx, int doory) {
+        // doing anything would be misleading because it makes it look like the door is sort of almost capable of opening
+    }
+
+    void SetDoorTiles(int doorx, int doory, int topLeftTileID) {
+        // assumes that door tiles are laid out in a 2x2 grid
+        wallsTilemap.SetTile(doorx,   doory,   topLeftTileID);
+        wallsTilemap.SetTile(doorx+1, doory,   topLeftTileID + 1);
+        wallsTilemap.SetTile(doorx,   doory-1, topLeftTileID + tilemapRowLength);
+        wallsTilemap.SetTile(doorx+1, doory-1, topLeftTileID + tilemapRowLength + 1);
+        wallsTilemap.UpdateMesh();
+    }
+
+    //////////
+    // DOG LEG
+    //////////
+    
+    void SlimeDoorUpdate() {
+        if( Random.RandomRange(0, 10) == 0) {
+            int slimeDoorID = Random.RandomRange(130, 132);
+            wallsTilemap.SetTile(-25, -16, slimeDoorID);
+            wallsTilemap.SetTile(-25, -17, slimeDoorID, 0, eTileFlags.FlipH);
+            wallsTilemap.UpdateMesh();
+        }
+    }    
+
+    private bool IsDogLegKey(int id) {
+        return id >= firstDogLegKeyID && id <= lastDogLegKeyID;
+    }
+
+    private bool IsDogLegDoor(int id) {
+        return dogLegDoorAnimationIDs.Contains(id);
+    }
+
+}
+
+[System.Serializable]
+public class GridData {
+    public List<GridDatum> gridData; // This is inefficient but there aren't that many items so it's OK
+
+    public int GetState(Vector2Int gridLoc) {
+        return GetState(gridLoc.x, gridLoc.y);
+    }
+    public int GetState(int gridx, int gridy) {
+        /// default = 0
+        foreach(GridDatum d in gridData) {
+            if( gridx == d.gridx && gridy == d.gridy) {
+                return d.state;
+            }
+        }
+        return 0;
+    }
+
+    public bool GetBoolState(int gridx, int gridy) {
+        return GetState(gridx, gridy) == 1;
+    }
+
+    public int DeleteState(int gridx, int gridy) {
+        // default = 0;
+        foreach(GridDatum d in gridData) {
+            if( gridx == d.gridx && gridy == d.gridy) {
+                gridData.Remove(d);
+                return d.state;
+            }
+        }
+        return 0;
+    }
+    
+    public void SetState(Vector2Int gridLoc, int state) {
+        SetState(gridLoc.x, gridLoc.y, state);
+    }
+    public void SetState(int gridx, int gridy, int state) {
+        DeleteState(gridx, gridy);
+        GridDatum d = new GridDatum(gridx, gridy, state);
+        gridData.Add(d);
+    }
+
+    public int IncState(int gridx, int gridy) {
+        return IncStateGuts(gridx, gridy, -1, false);
+    }
+    public int IncState(int gridx, int gridy, int max) {
+        /// @param max Roll over to zero if you increment above max
+        return IncStateGuts(gridx, gridy, max, true);
+    }
+    
+    private int IncStateGuts(int gridx, int gridy, int max, bool maxProvided) {
+        int result = DeleteState(gridx, gridy);
+        result++;
+        if (maxProvided && result > max) {
+            result = 0;
+        }
+        GridDatum d = new GridDatum(gridx, gridy, result);
+        gridData.Add(d);
+        return result;
+    }
+}
+
+[System.Serializable]
+public class GridDatum {
+    public int gridx;
+    public int gridy;
+    public int state;
+
+    public GridDatum(int new_gridx, int new_gridy, int new_state) {
+        gridx = new_gridx;
+        gridy = new_gridy;
+        state = new_state;
+    }
+}

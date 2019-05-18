@@ -1,0 +1,51 @@
+Congratulations, you escaped!
+
+<color=yellow>Hints Used</color>
+$HINTS
+
+
+<color=yellow>Credits</color>
+
+<color=yellow>Design & Programming</color>
+Pace Smith
+
+<color=yellow>Playtesting</color>
+$TESTERS_CENTER
+
+<color=yellow>Art</color>
+$ART_CREDITS_CENTER
+Thanks for generously sharing your art on OpenGameArt.org!
+
+<color=yellow>Sound</color>
+$SOUND_CREDITS_CENTER
+Thanks for generously sharing your sounds on freesound.org!
+
+<color=yellow>Music</color>
+"Take Me Home, Compass Rose" by Pace Smith
+a remix of "Take Me Home, Country Roads" by John Denver
+Samples by Bedroom Producers & Henry Homesweet
+
+"Discretion" by Pace Smith
+Lead vocals: Pace Smith
+Violin: Lizi George
+Backing vocals: NoTimeToBelieve, Terry Cavanagh, Sergio Cornaga
+
+Special thanks to Kyeli
+for listening, design input, and emotional support <3
+
+A game is nothing without players, so I mean it when I say:
+Thank you for playing!
+
+<3
+Pace
+
+
+
+
+
+
+
+
+
+
+THE END

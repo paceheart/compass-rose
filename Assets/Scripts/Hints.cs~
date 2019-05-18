@@ -1,0 +1,36 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+[System.Serializable]
+public class Hints {
+    public TextAsset textAsset;
+    public int maxHintIndexRevealed = -1;
+    
+    private string[] hintStrings; // one hint per line, regardless of how many text boxes the hint takes up
+    
+    private string[] HintStrings() {
+        if(hintStrings == null) { // lazy initialization
+            hintStrings = textAsset.text.Trim().Split('\n');
+        }
+        return hintStrings;
+    }
+    
+    public string RevealNextHint() {
+        if(IsThereANextHint(maxHintIndexRevealed)) {
+            maxHintIndexRevealed++;
+            return HintStrings()[maxHintIndexRevealed];
+        } else {
+            return null;
+        }
+    }
+
+    public int TotalHintCount() {
+        return HintStrings().Length;
+    }
+
+    public bool IsThereANextHint(int hintIndex) {
+        return hintIndex < TotalHintCount()-1;
+    }
+}
+

@@ -1,0 +1,18 @@
+Thanks for testing $version of Compass Rose!
+
+This is the <color=yellow>release candidate</color> version,
+your last chance to make any suggestions!
+
+I would love to know:
+* any bugs
+* which hints you find helpful
+* which hints you find unhelpful or misleading
+* anything that confused or distracted you
+
+I extra appreciate you if you stream or record your play session,
+especially if you narrate your thoughts as you play!
+
+<color=yellow>Click the exit to begin!</color>
+
+<3
+Pace

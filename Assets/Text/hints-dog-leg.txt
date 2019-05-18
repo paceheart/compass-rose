@@ -1,0 +1,7 @@
+"Koan answer mu"... I remember that one. It means "un-ask the question."|It's not a yes or a no, it's "not applicable", or "you're asking the wrong question."|What could that mean here?
+"Facts are all irrelevant"... Well, the number of legs a dog has is a fact.|If it's irrelevant... then I guess I don't have to know that to get "4".|How else could I get "4" from "Legs of a dog"?
+"Message is the medium"... The meaning of what's written... is the way it's written?|And "Shmoopy shmoopy shmoo"? Now this cave is just being ridiculous.|It's giving me something completely meaningless to prove that meaning is irrelevant.|All I can do is look at the words themselves.
+[This hint will unlock if you try a specific wrong combination.]
+Maybe grouping or sorting will help me see a pattern.|Let me look at all the zeroes (were there even any zeroes? I don't think so),|then all the 1s, then all the 2s, and so on.
+Aha! It's the number of letters in the first word!|That's what it's been since the beginning!
+

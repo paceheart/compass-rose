@@ -1,0 +1,198 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.Events;
+using System.IO;
+
+public class MainController : MonoBehaviour {
+
+    // Constants
+    public string version = "v0.6";
+    public string rootDir = "c:/Users/Pace/Documents/Unity/Compass Rose/";
+    public int captionFontSize = 24;
+    public Color captionColor;
+    public Color captionBoxColor;
+    public float captionHowFarFromScreenBottom = 0.07f; // expressed as a fraction of the screen height. should avoid overlapping the southern doors of Green Glass Door
+    private GUIStyle captionStyle;
+    private int captionBoxXPadding = 9;
+    private int captionBoxYPadding = 7;
+    public DialogueBox dialogueBox;
+    public Button soundButton;
+    public Button captionButton;
+    public Button hintButton;
+    public Sprite noisySpeakerSprite;
+    public Sprite mutedSpeakerSprite;
+    private Color activeButtonColor = new Color32(255,255,255,212);
+    private Color inactiveButtonColor = new Color32(160,160,160,212);
+    public AudioClip soundIsNowEnabledSound;
+    public AudioSource audioSource;
+
+    // Variables
+    public bool soundEnabled = true;
+    public bool captionsEnabled = true;
+    public float captionVisibleTime = 2;
+    public float captionFadeTime = 0.1f;
+    private string previousCaption;
+    private float previousCaptionTime = 0;
+    private string currentCaption;
+    private float currentCaptionTime = 0;
+    public UnityEvent hintEvent;
+
+	// Use this for initialization that depends on other objects
+	void Start () {
+		foreach(Text textBox in GameObject.FindObjectsOfType<Text>()) {
+            textBox.text = textBox.text.Replace("$version", version);
+        }
+        captionStyle = new GUIStyle();
+        captionStyle.normal.textColor = Color.white;
+        captionStyle.normal.background = Texture2D.whiteTexture;
+        captionStyle.fontSize = captionFontSize;
+        captionStyle.fontStyle = FontStyle.Bold;
+        captionStyle.alignment = TextAnchor.LowerCenter;
+        captionStyle.padding = new RectOffset(captionBoxXPadding, captionBoxXPadding, captionBoxYPadding, captionBoxYPadding);
+
+        soundButton.onClick.AddListener(SoundButtonClick);
+        captionButton.onClick.AddListener(CaptionButtonClick);
+        hintButton.onClick.AddListener(HintButtonClick);
+	}
+	
+	// Update is called once per frame
+	void Update () {
+        if (Input.GetButton("Quit")) {
+            Debug.Log("Quitting...");
+            Application.Quit();
+        }
+        currentCaptionTime -= Time.deltaTime;
+        previousCaptionTime -= Time.deltaTime;
+	}
+
+    public void SoundButtonClick() {
+        soundEnabled = !soundEnabled;
+        if(soundEnabled) {
+            soundButton.image.color = activeButtonColor;
+            soundButton.image.sprite = noisySpeakerSprite;
+            PlayOneShot(soundIsNowEnabledSound, audioSource);
+        } else {
+            soundButton.image.color = inactiveButtonColor;
+            soundButton.image.sprite = mutedSpeakerSprite;
+        }
+    }
+    
+    public void CaptionButtonClick() {
+        captionsEnabled = !captionsEnabled;
+        if(!captionsEnabled) {
+            captionButton.image.color = activeButtonColor;
+            SetOnlyCaption("Subtitles are now on.");
+        } else {
+            SetOnlyCaption("Subtitles are now off.");
+            captionButton.image.color = inactiveButtonColor;
+            hintButton.image.color = inactiveButtonColor;
+        }
+    }
+    
+    public void HintButtonClick() {
+        // @todo
+    }
+    
+    void SetCurrentCaption(string caption) {
+        SetCurrentCaption(caption, captionVisibleTime);
+    }
+    void SetCurrentCaption(string caption, float captionTime) {
+        previousCaption = currentCaption;
+        previousCaptionTime = currentCaptionTime;
+        currentCaption = caption;
+        currentCaptionTime = captionTime;
+    }
+
+    // Clears the previous caption, then sets the current caption.
+    void SetOnlyCaption(string caption) {
+        currentCaptionTime = -1; // clear out previous caption, if any
+        SetCurrentCaption(caption);
+    }
+
+    // Perform the appropriate action: PopUp, Interrupt, Interrupt, ..., Dismiss.
+    // Return true if the dialogue box is still going, false if it has been dismissed.
+    public bool DialogueBoxClick(string str, Vector2 worldPos) {
+        if(!IsDialogueBoxActive()) {
+            dialogueBox.PopUp(str, worldPos);
+            return true;
+        } else {
+            return dialogueBox.Interrupt();
+        }
+    }
+
+    // Return true if the dialogue box is still going, false if it has been dismissed.
+    public bool AdvanceExistingDialogueBox() {
+        return dialogueBox.Interrupt();
+    }
+
+    public void DialogueBoxDismiss() {
+        dialogueBox.Dismiss();
+    }
+
+    public bool IsDialogueBoxActive() {
+        return dialogueBox.gameObject.activeInHierarchy;
+    }
+
+    public bool DidDialogueBoxComplete() {
+        return dialogueBox.completed;
+    }
+    
+    // @todo extension method
+    public void PlayOneShot(CaptionedAudioClip clip, AudioSource audioSource) {
+        MainController main = this;
+        if(main.soundEnabled) {
+            audioSource.volume = clip.volume;
+            audioSource.PlayOneShot(clip.audioClip);
+        }
+        if(main.captionsEnabled) {
+            SetCurrentCaption(clip.caption);
+        }
+    }
+
+    public void PlayOneShot(AudioClip clip, AudioSource audioSource) {
+        MainController main = this;
+        if(main.soundEnabled) {
+            audioSource.PlayOneShot(clip);
+        }
+    }
+
+    public void PlayLooped(CaptionedAudioClip clip, AudioSource audioSource) {
+        MainController main = this;
+        if(main.soundEnabled) {
+            audioSource.loop = true;
+            audioSource.volume = clip.volume;
+            audioSource.Play();
+        }
+        if(main.captionsEnabled) {
+            SetCurrentCaption(clip.caption);
+        }
+    }
+    
+    void OnGUI() {
+        float captionCenterX = Screen.width / 2;
+        float captionCenterY = Screen.height * (1 - captionHowFarFromScreenBottom);
+        if(currentCaptionTime > 0) {
+            string captionToDisplay = StyleCaption(currentCaption, currentCaptionTime);
+            if (previousCaptionTime > 0) {
+                captionToDisplay = StyleCaption(previousCaption, previousCaptionTime) + "\n" + captionToDisplay;
+            }
+            PaceUtils.GUIAutoSizedTextBox(captionCenterX, captionCenterY, 0, 0, captionToDisplay, captionStyle, captionBoxColor);
+        }
+	}
+
+    string StyleCaption(string caption, float captionTime) {
+        Color possiblyFadingColor = captionColor;
+        float alpha = 1;
+        if(captionTime < captionFadeTime) {
+            alpha = captionTime / captionFadeTime;
+        }
+        possiblyFadingColor.a = alpha;
+        string colorString = ColorUtility.ToHtmlStringRGBA(possiblyFadingColor);
+        return String.Format("<color=#{0}>{1}</color>",
+                             colorString, caption);
+    }
+
+}

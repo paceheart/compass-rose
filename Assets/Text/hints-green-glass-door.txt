@@ -1,0 +1,11 @@
+[special-case hint bug GGD0, please report]
+Hmm... "Taboo singles, crucial dupes". I guess "dupes" means "duplicates".|So when there's just one of something, throw that out, but when there's a duplicate, that's crucial.|Let me take another look up and down this corridor and see if I can find something that's duplicated often.
+Hmm... "Backtrack, look at little loops. These deserve quite careful snoops".|A loop is a curve whose end connects to its start.|So it's telling me to go back north through this corridor,|and investigate little things that curve back around to connect to where they started.
+Maybe I'm overthinking this. Let me try using my eyes instead of my brain.|Do I see anything at all in this entire corridor that looks like a little loop?|A little circle, a little oval, a squiggly little loop-de-loop?
+Hmm, maybe a "little loop" is an individual letter...
+It's the letter 'o'!|When written, it curves back around to where it started - it's a little loop!|I need to retrace this corridor and focus on just the o's.
+If there are no o's at all in the clue, it's always blue.
+If there's an 'oo' and then a second 'oo', it's always black.
+"Rather, mind the way they're stacked". Every single thing in this corridor is stacked.|The words or phrases always come in pairs - a top line stacked on top of a bottom line.|That must be important.
+If there's an 'oo' on the top line but not the bottom line, it's green.
+If there's an 'oo' on the bottom line but not the top line, it's pink.
